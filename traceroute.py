@@ -6,10 +6,15 @@ import signal
 import time
 import sys
 
+import logging
+logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
+
+from scapy.config import conf
+from scapy.supersocket import L3RawSocket
 from scapy.layers.inet import IP, ICMP, UDP, TCP
 from scapy.layers.inet6 import IPv6, ICMPv6EchoRequest, ICMPv6EchoReply, ICMPv6DestUnreach
 from scapy.sendrecv import sr1
-print(sr1(IP(dst="1.1.1.1")/TCP(dport=53, flags="S"), timeout=2, verbose=0))
+
 
 RANDOM_PORT = random.randint(33000, 60000)
 as_cache = {}
@@ -29,7 +34,7 @@ def format_line(ttl, ip=None, total=None, AS=""):
 
 def build_icmp_packet(ip, ttl, is_ipv6):
     if is_ipv6:
-        return IPv6(dst=ip, hlim=ttl) / ICMPv6EchoRequest()
+        return IPv6(dst=ip, hlim=ttl) / ICMPv6EchoRequest(id=RANDOM_PORT, seq=ttl)
     return IP(dst=ip, ttl=ttl) / ICMP()
 
 def build_udp_packet(ip, ttl, port, is_ipv6):
@@ -91,7 +96,7 @@ def trace(ip, timeout, max_hops, proto, port, show_as=False, is_ipv6=False):
         if is_destination_reached(reply, proto, is_ipv6):
             break
 
-def whois_query(server, query, timeout=5):
+def whois_query(server, query, timeout=3):
     try:
         with socket.create_connection((server, 43), timeout=timeout) as s:
             s.sendall((query + "\r\n").encode())
@@ -203,6 +208,9 @@ def main(argv=None):
     except ValueError:
         print(f"Некорректный IP-адрес: {args.ip}", file=sys.stderr)
         return 1
+
+    if ip.version == 4 and ip.is_loopback:
+        conf.L3socket = L3RawSocket
 
     is_ipv6 = ip.version == 6
 
